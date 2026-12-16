@@ -1,0 +1,24 @@
+# NetScan — exigences produit
+
+## Objectif
+
+Fournir une application Android de diagnostic réseau qui aide à lancer des scans Nmap lisibles sur des cibles autorisées.
+
+## Première version
+
+1. Permettre la saisie d’une adresse IPv4, d’un CIDR ou d’un nom d’hôte.
+2. Refuser les cibles mal formées, les options de ligne de commande et les CIDR plus larges que `/24`.
+3. Proposer trois profils identifiés : découverte d’hôtes, ports TCP fréquents et services légers.
+4. Afficher clairement l’état prêt, la progression, les erreurs, l’absence du moteur Nmap et les résultats.
+5. Afficher les hôtes découverts, leur état, leurs ports ouverts et les services détectés.
+6. Rappeler que l’utilisateur doit disposer d’une autorisation pour scanner la cible.
+7. Ne jamais afficher de résultats inventés : si Nmap est indisponible, le signaler.
+
+## Contraintes techniques
+
+- Application mobile Expo/React Native/TypeScript fournie par le starter Mobile Dev.
+- API Express/tRPC avec validation Zod.
+- Exécution Nmap via `spawn` avec `shell: false` et liste d’arguments contrôlée.
+- Les profils n’exposent ni scripts NSE, ni scan UDP, ni détection d’OS, ni options d’évasion.
+- Le serveur de développement actuel ne contient pas Nmap ; la version UI doit donc gérer l’état `unavailable` proprement.
+- Le starter Expo géré ne suffit pas à embarquer automatiquement un binaire Nmap Android ; l’intégration locale native reste un lot ultérieur.

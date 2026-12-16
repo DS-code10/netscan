@@ -1,0 +1,32 @@
+# NetScan — architecture et direction visuelle
+
+## Architecture
+
+NetScan est une application Expo/React Native/TypeScript avec un serveur Express/tRPC. L’écran mobile collecte une cible et un profil de scan, puis appelle `scans.run`. Le serveur valide la cible, construit une liste d’arguments Nmap bornée et invoque Nmap sans shell lorsqu’il est installé. Le résultat est normalisé en hôtes, ports et services. Si le binaire Nmap est absent, l’API renvoie un état explicite `unavailable` au lieu de fabriquer des résultats.
+
+Les profils disponibles restent volontairement limités : découverte d’hôtes (`-sn`), ports TCP fréquents (`--top-ports 100`) et détection légère de services (`--top-ports 20 --version-light`). Aucun argument libre, script NSE, scan UDP, détection d’OS ou option d’évasion n’est exposé. Les cibles sont limitées à une forme IPv4, CIDR ou nom d’hôte valide, et les CIDR plus larges que `/24` sont refusés.
+
+L’APK Expo peut fournir l’interface et appeler un moteur distant autorisé. Pour un scan du réseau local depuis le téléphone, une future variante devra intégrer un moteur Nmap Android natif ou un agent local ; le starter Expo géré ne fournit pas de binaire Nmap embarqué.
+
+## Direction visuelle retenue : Terminal Graphite
+
+- **Design Movement** : console d’observabilité réseau contemporaine, inspirée des terminaux d’administration et des panneaux de supervision.
+- **Core Principles** : dense mais lisible, états très explicites, actions réversibles, contraste fonctionnel plutôt que décoratif.
+- **Color Philosophy** : le graphite absorbe le bruit visuel ; le vert `#35D07F` signale la disponibilité, l’activité et les confirmations ; l’ambre et le rouge sont réservés aux avertissements et erreurs.
+- **Layout Paradigm** : colonne de diagnostic verticale, avec une cible mise en avant, des profils sous forme de rails compacts et un panneau de sortie qui se déploie sous l’action principale.
+- **Signature Elements** : grille discrète en arrière-plan, petits indicateurs monospaces, barres latérales vertes sur les cartes d’état.
+- **Interaction Philosophy** : chaque action annonce son effet ; le bouton de scan devient une progression lisible et l’annulation sera ajoutée avec le moteur natif.
+- **Animation** : transitions courtes et calmes, rotation légère de l’indicateur pendant le scan, aucune animation décorative permanente.
+- **Typography System** : IBM Plex Mono comme intention visuelle ; fallback monospace natif dans Expo, avec capitales espacées pour les libellés et corps sans empattement lisible pour les explications.
+- **Brand Essence** : le poste de contrôle compact pour comprendre rapidement ce qui répond sur un réseau autorisé. Précis, calme, responsable.
+- **Brand Voice** : les titres sont directs et opérationnels ; les CTA décrivent l’action. Exemples : « Réseau, sous contrôle. » et « Lancer le scan ».
+- **Wordmark & Logo** : un viseur radar minimal formé de trois nœuds reliés et d’un point central, sans texte dans l’icône.
+- **Signature Brand Color** : vert signal `#35D07F`.
+
+## Structure
+
+- `app/(tabs)/index.tsx` : écran Scanner et rendu des états.
+- `app/(tabs)/_layout.tsx` : navigation mono-onglet.
+- `server/scan.ts` : validation, lancement borné et parsing du format grepable Nmap.
+- `server/routers.ts` : procédure publique `scans.run`.
+- `requirements.md` : exigences produit persistantes.
