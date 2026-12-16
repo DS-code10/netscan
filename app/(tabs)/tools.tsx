@@ -4,8 +4,9 @@ import { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { ScreenContainer } from "@/components/screen-container";
-import { TOOL_CATALOG, TOOL_CATEGORIES, type ToolCategory, type ToolMode } from "@/constants/tool-catalog";
+import { TOOL_CATALOG, TOOL_CATEGORIES, type SecurityTool, type ToolCategory, type ToolMode } from "@/constants/tool-catalog";
 import { AGENT_TOKEN_KEY, AGENT_URL_KEY } from "@/constants/agent";
+import { executeAgentTool, type AgentToolExecution } from "@/lib/agent-client";
 
 const COLORS = {
   bg: "#101418",
@@ -29,6 +30,12 @@ const MODE_META: Record<ToolMode, { label: string; color: string; background: st
   LICENCE: { label: "LICENCE", color: COLORS.amber, background: COLORS.amberDim },
 };
 
+const NMAP_PROFILES = [
+  { id: "discovery", label: "Hôtes" },
+  { id: "ports", label: "Ports" },
+  { id: "services", label: "Services" },
+] as const;
+
 export default function ToolsScreen() {
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<"Tous" | ToolCategory>("Tous");
@@ -36,6 +43,13 @@ export default function ToolsScreen() {
   const [agentToken, setAgentToken] = useState("");
   const [agentState, setAgentState] = useState<"idle" | "checking" | "connected" | "error">("idle");
   const [agentMessage, setAgentMessage] = useState("Aucun agent vérifié");
+  const [enabledTools, setEnabledTools] = useState<string[]>([]);
+  const [selectedTool, setSelectedTool] = useState<SecurityTool | null>(null);
+  const [toolTarget, setToolTarget] = useState("192.168.1.1");
+  const [nmapProfile, setNmapProfile] = useState<(typeof NMAP_PROFILES)[number]["id"]>("discovery");
+  const [isRunning, setIsRunning] = useState(false);
+  const [execution, setExecution] = useState<AgentToolExecution | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   useEffect(() => {
     Promise.all([SecureStore.getItemAsync(AGENT_URL_KEY), SecureStore.getItemAsync(AGENT_TOKEN_KEY)])
@@ -57,6 +71,7 @@ export default function ToolsScreen() {
       });
       const payload = (await response.json()) as { ok?: boolean; enabledTools?: string[] };
       if (!response.ok || !payload.ok) throw new Error("Agent inaccessible");
+      setEnabledTools(payload.enabledTools ?? []);
       if (agentToken.trim()) {
         await SecureStore.setItemAsync(AGENT_TOKEN_KEY, agentToken.trim());
       }
@@ -66,6 +81,39 @@ export default function ToolsScreen() {
     } catch {
       setAgentState("error");
       setAgentMessage("Connexion impossible. Vérifie l’URL, le réseau privé et le pare-feu.");
+    }
+  };
+
+  const selectTool = (tool: SecurityTool) => {
+    setSelectedTool((current) => (current?.id === tool.id ? null : tool));
+    setExecution(null);
+    setActionError(null);
+  };
+
+  const runSelectedTool = async () => {
+    if (!selectedTool || isRunning) return;
+    if (selectedTool.id !== "nmap" && selectedTool.id !== "masscan") {
+      setActionError("Ce module est visible dans le catalogue, mais n’est pas encore activé par l’agent.");
+      return;
+    }
+    if (!enabledTools.includes(selectedTool.id)) {
+      setActionError("Cet outil n’est pas déclaré comme actif par l’agent. Vérifie son installation côté Linux/Termux.");
+      return;
+    }
+    if (!toolTarget.trim()) {
+      setActionError("Renseigne une cible privée ou locale avant de lancer l’action.");
+      return;
+    }
+    setIsRunning(true);
+    setExecution(null);
+    setActionError(null);
+    try {
+      const profile = selectedTool.id === "nmap" ? nmapProfile : "quick";
+      setExecution(await executeAgentTool(selectedTool.id, profile, toolTarget.trim()));
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : "Impossible d’exécuter l’action.");
+    } finally {
+      setIsRunning(false);
     }
   };
 
@@ -153,6 +201,99 @@ export default function ToolsScreen() {
           </View>
         </View>
 
+        {selectedTool ? (
+          <View style={styles.actionCard}>
+            <View style={styles.actionHeader}>
+              <View style={styles.actionTitleRow}>
+                <View style={styles.actionIcon}>
+                  <MaterialCommunityIcons name={selectedTool.icon as "radar"} size={20} color={COLORS.green} />
+                </View>
+                <View style={styles.actionTitleCopy}>
+                  <Text style={styles.actionEyebrow}>ACTION SÉLECTIONNÉE</Text>
+                  <Text style={styles.actionTitle}>{selectedTool.name}</Text>
+                </View>
+              </View>
+              <Pressable onPress={() => selectTool(selectedTool)} hitSlop={10} accessibilityLabel="Fermer le panneau outil">
+                <MaterialCommunityIcons name="close" size={20} color={COLORS.muted} />
+              </Pressable>
+            </View>
+            <Text style={styles.actionDescription}>{selectedTool.description}</Text>
+
+            {selectedTool.id === "nmap" || selectedTool.id === "masscan" ? (
+              <>
+                <Text style={styles.fieldLabel}>CIBLE AUTORISÉE</Text>
+                <View style={styles.actionInputRow}>
+                  <MaterialCommunityIcons name="target" size={17} color={COLORS.green} />
+                  <TextInput
+                    value={toolTarget}
+                    onChangeText={setToolTarget}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    keyboardType="url"
+                    placeholder="192.168.1.1 ou 192.168.1.0/24"
+                    placeholderTextColor="#607069"
+                    style={styles.actionInput}
+                  />
+                </View>
+                {selectedTool.id === "nmap" ? (
+                  <>
+                    <Text style={styles.fieldLabel}>PROFIL DE DIAGNOSTIC</Text>
+                    <View style={styles.actionProfileRail}>
+                      {NMAP_PROFILES.map((item) => (
+                        <Pressable
+                          key={item.id}
+                          onPress={() => setNmapProfile(item.id)}
+                          style={[styles.actionProfileChip, nmapProfile === item.id && styles.actionProfileChipActive]}
+                        >
+                          <Text style={[styles.actionProfileText, nmapProfile === item.id && styles.actionProfileTextActive]}>{item.label}</Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                  </>
+                ) : (
+                  <Text style={styles.actionHint}>Profil rapide · ports TCP 1–1024 · débit limité par l’agent.</Text>
+                )}
+                <Pressable
+                  onPress={runSelectedTool}
+                  disabled={isRunning}
+                  style={({ pressed }) => [styles.runButton, isRunning && styles.runButtonDisabled, pressed && !isRunning && styles.runButtonPressed]}
+                >
+                  {isRunning ? <ActivityIndicator color={COLORS.bg} size="small" /> : <MaterialCommunityIcons name="play" size={17} color={COLORS.bg} />}
+                  <Text style={styles.runButtonText}>{isRunning ? "EXÉCUTION EN COURS" : `LANCER ${selectedTool.name.toUpperCase()}`}</Text>
+                </Pressable>
+              </>
+            ) : (
+              <View style={styles.notReadyCard}>
+                <MaterialCommunityIcons name={selectedTool.mode === "API" ? "key-outline" : "information-outline"} size={19} color={COLORS.amber} />
+                <View style={styles.notReadyCopy}>
+                  <Text style={styles.notReadyTitle}>{selectedTool.mode === "API" ? "CONFIGURATION API REQUISE" : selectedTool.mode === "LICENCE" ? "INSTALLATION REQUISE" : "MODULE NON ACTIVÉ"}</Text>
+                  <Text style={styles.notReadyText}>{selectedTool.requirement}</Text>
+                </View>
+              </View>
+            )}
+
+            {actionError ? <Text style={styles.actionError}>{actionError}</Text> : null}
+            {execution ? (
+              <View style={styles.executionCard}>
+                <View style={styles.executionHeader}>
+                  <View style={styles.executionStatusRow}>
+                    <View style={[styles.executionDot, execution.exitCode === 0 ? styles.executionDotOk : styles.executionDotError]} />
+                    <Text style={styles.executionTitle}>{execution.exitCode === 0 ? "ACTION TERMINÉE" : "ACTION À VÉRIFIER"}</Text>
+                  </View>
+                  <Text style={styles.executionDuration}>{execution.durationMs} MS</Text>
+                </View>
+                <Text style={styles.executionTarget}>{execution.tool.toUpperCase()} · {execution.target}</Text>
+                <Text style={styles.executionSummary}>
+                  {execution.stdout.trim() ? `${execution.stdout.trim().split(/\r?\n/).filter(Boolean).length} ligne(s) de résultat reçue(s)` : "Aucun résultat renvoyé par l’outil."}
+                </Text>
+                {execution.stdout.trim() ? (
+                  <Text style={styles.executionPreview} numberOfLines={6}>{execution.stdout.trim()}</Text>
+                ) : null}
+              </View>
+            ) : null}
+          </View>
+        ) : null}
+
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionLabel}>MODULES DISPONIBLES</Text>
           <Text style={styles.sectionMeta}>{filteredTools.length} RÉSULTAT{filteredTools.length > 1 ? "S" : ""}</Text>
@@ -162,10 +303,20 @@ export default function ToolsScreen() {
           {filteredTools.map((tool) => {
             const mode = MODE_META[tool.mode];
             return (
-              <View key={tool.id} style={styles.toolCard}>
-                <View style={styles.toolIcon}>
-                  <MaterialCommunityIcons name={tool.icon as "radar"} size={21} color={COLORS.green} />
-                </View>
+                <Pressable
+                  key={tool.id}
+                  onPress={() => selectTool(tool)}
+                  style={({ pressed }) => [
+                    styles.toolCard,
+                    selectedTool?.id === tool.id && styles.toolCardSelected,
+                    pressed && styles.toolCardPressed,
+                  ]}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: selectedTool?.id === tool.id }}
+                >
+                  <View style={styles.toolIcon}>
+                    <MaterialCommunityIcons name={tool.icon as "radar"} size={21} color={COLORS.green} />
+                  </View>
                 <View style={styles.toolCopy}>
                   <View style={styles.toolTitleRow}>
                     <Text style={styles.toolName}>{tool.name}</Text>
@@ -175,11 +326,16 @@ export default function ToolsScreen() {
                   </View>
                   <Text style={styles.toolCategory}>{tool.category}</Text>
                   <Text style={styles.toolDescription}>{tool.description}</Text>
-                  <Text style={styles.toolRequirement}>{tool.requirement}</Text>
-                </View>
-              </View>
-            );
-          })}
+                    <Text style={styles.toolRequirement}>{tool.requirement}</Text>
+                  </View>
+                  <MaterialCommunityIcons
+                    name={selectedTool?.id === tool.id ? "chevron-up" : "chevron-down"}
+                    size={18}
+                    color={selectedTool?.id === tool.id ? COLORS.green : COLORS.muted}
+                  />
+                </Pressable>
+              );
+            })}
         </View>
 
         <Text style={styles.footerNote}>AUTHORIZED LABS ONLY / AGENT STATUS: {agentState === "connected" ? "CONNECTED" : "NOT CONNECTED"}</Text>
@@ -227,11 +383,50 @@ const styles = StyleSheet.create({
   infoCopy: { flex: 1 },
   infoTitle: { color: COLORS.cyan, fontSize: 10, fontWeight: "800", letterSpacing: 1.1 },
   infoText: { color: "#A7D7DE", fontSize: 11, lineHeight: 17, marginTop: 5 },
+  actionCard: { backgroundColor: COLORS.panelRaised, borderWidth: 1, borderColor: COLORS.green, borderRadius: 12, padding: 14, marginBottom: 23 },
+  actionHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  actionTitleRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+  actionIcon: { width: 38, height: 38, borderRadius: 9, alignItems: "center", justifyContent: "center", backgroundColor: COLORS.greenDim },
+  actionTitleCopy: { gap: 3 },
+  actionEyebrow: { color: COLORS.green, fontSize: 9, fontWeight: "800", letterSpacing: 1.2 },
+  actionTitle: { color: COLORS.text, fontSize: 19, fontWeight: "800" },
+  actionDescription: { color: COLORS.muted, fontSize: 11, lineHeight: 17, marginTop: 12, marginBottom: 14 },
+  fieldLabel: { color: COLORS.muted, fontSize: 9, fontWeight: "800", letterSpacing: 1, marginTop: 7, marginBottom: 6 },
+  actionInputRow: { minHeight: 43, flexDirection: "row", alignItems: "center", gap: 8, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.bg, borderRadius: 8, paddingHorizontal: 10 },
+  actionInput: { flex: 1, color: COLORS.text, fontSize: 12, paddingVertical: 10 },
+  actionProfileRail: { flexDirection: "row", gap: 7, marginBottom: 12 },
+  actionProfileChip: { flex: 1, alignItems: "center", borderWidth: 1, borderColor: COLORS.border, borderRadius: 7, paddingVertical: 9, backgroundColor: COLORS.bg },
+  actionProfileChipActive: { borderColor: COLORS.green, backgroundColor: COLORS.greenDim },
+  actionProfileText: { color: COLORS.muted, fontSize: 10, fontWeight: "800" },
+  actionProfileTextActive: { color: COLORS.green },
+  actionHint: { color: COLORS.muted, fontSize: 10, lineHeight: 16, marginBottom: 12 },
+  runButton: { minHeight: 43, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, borderRadius: 8, backgroundColor: COLORS.green },
+  runButtonDisabled: { opacity: 0.65 },
+  runButtonPressed: { opacity: 0.78 },
+  runButtonText: { color: COLORS.bg, fontSize: 10, fontWeight: "900", letterSpacing: 0.8 },
+  notReadyCard: { flexDirection: "row", gap: 10, backgroundColor: COLORS.amberDim, borderWidth: 1, borderColor: "#704A20", borderRadius: 8, padding: 11 },
+  notReadyCopy: { flex: 1 },
+  notReadyTitle: { color: COLORS.amber, fontSize: 9, fontWeight: "900", letterSpacing: 0.8 },
+  notReadyText: { color: "#D5B37C", fontSize: 10, lineHeight: 15, marginTop: 4 },
+  actionError: { color: COLORS.amber, fontSize: 10, lineHeight: 15, marginTop: 10 },
+  executionCard: { backgroundColor: COLORS.bg, borderWidth: 1, borderColor: COLORS.border, borderRadius: 8, padding: 11, marginTop: 12 },
+  executionHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  executionStatusRow: { flexDirection: "row", alignItems: "center", gap: 7 },
+  executionDot: { width: 7, height: 7, borderRadius: 7 },
+  executionDotOk: { backgroundColor: COLORS.green },
+  executionDotError: { backgroundColor: COLORS.amber },
+  executionTitle: { color: COLORS.text, fontSize: 9, fontWeight: "900", letterSpacing: 0.8 },
+  executionDuration: { color: COLORS.muted, fontSize: 9, fontWeight: "800" },
+  executionTarget: { color: COLORS.green, fontSize: 9, fontWeight: "800", letterSpacing: 0.8, marginTop: 9 },
+  executionSummary: { color: COLORS.muted, fontSize: 10, marginTop: 5 },
+  executionPreview: { color: "#A7D7DE", fontSize: 9, lineHeight: 14, marginTop: 9, padding: 8, backgroundColor: COLORS.panel, borderRadius: 6 },
   sectionHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 10 },
   sectionLabel: { color: COLORS.green, fontSize: 10, fontWeight: "800", letterSpacing: 1.4 },
   sectionMeta: { color: COLORS.muted, fontSize: 9, letterSpacing: 1 },
   toolList: { gap: 8 },
-  toolCard: { flexDirection: "row", gap: 11, backgroundColor: COLORS.panel, borderWidth: 1, borderColor: COLORS.border, borderRadius: 11, padding: 12 },
+  toolCard: { flexDirection: "row", alignItems: "flex-start", gap: 11, backgroundColor: COLORS.panel, borderWidth: 1, borderColor: COLORS.border, borderRadius: 11, padding: 12 },
+  toolCardSelected: { borderColor: COLORS.green, backgroundColor: COLORS.panelRaised },
+  toolCardPressed: { opacity: 0.8 },
   toolIcon: { width: 38, height: 38, borderRadius: 9, backgroundColor: COLORS.greenDim, alignItems: "center", justifyContent: "center" },
   toolCopy: { flex: 1 },
   toolTitleRow: { flexDirection: "row", alignItems: "center", gap: 8 },

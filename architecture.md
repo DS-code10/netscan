@@ -2,7 +2,7 @@
 
 ## Architecture
 
-NetScan est une application Expo/React Native/TypeScript avec un serveur Express/tRPC. L’écran mobile collecte une cible et un profil de scan, puis appelle `scans.run`. Le serveur valide la cible, construit une liste d’arguments Nmap bornée et invoque Nmap sans shell lorsqu’il est installé. Le résultat est normalisé en hôtes, ports et services. Si le binaire Nmap est absent, l’API renvoie un état explicite `unavailable` au lieu de fabriquer des résultats.
+NetScan est une application Expo/React Native/TypeScript avec un serveur Express/tRPC. L’écran Scanner collecte une cible et un profil, puis appelle le client sécurisé de l’agent distant. Le serveur et l’agent valident la cible, construisent une liste d’arguments Nmap bornée et invoquent les outils sans shell lorsqu’ils sont installés. Le résultat Nmap est normalisé en hôtes, ports et services ; les exécutions Masscan sont présentées sous forme d’état et de sortie contrôlée. Si un moteur est absent, l’interface renvoie un état explicite au lieu de fabriquer des résultats.
 
 Les profils disponibles restent volontairement limités : découverte d’hôtes (`-sn`), ports TCP fréquents (`--top-ports 100`) et détection légère de services (`--top-ports 20 --version-light`). Aucun argument libre, script NSE, scan UDP, détection d’OS ou option d’évasion n’est exposé. Les cibles sont limitées à une forme IPv4, CIDR ou nom d’hôte valide, et les CIDR plus larges que `/24` sont refusés.
 
@@ -33,8 +33,9 @@ L’agent distant de `agent/src/index.ts` expose `GET /v1/health` et `POST /v1/e
 
 - `app/(tabs)/index.tsx` : écran Scanner et rendu des états.
 - `app/(tabs)/_layout.tsx` : navigation Scanner / Outils.
-- `app/(tabs)/tools.tsx` : boîte à outils filtrable avec les 26 modules demandés.
+- `app/(tabs)/tools.tsx` : boîte à outils filtrable avec sélection d’un module, paramètres, action et résultat visuel.
 - `constants/tool-catalog.ts` : catalogue des outils, catégories, modes et prérequis.
+- `lib/agent-client.ts` : configuration sécurisée et appels contrôlés vers `/v1/health` et `/v1/execute`.
 - `server/scan.ts` : validation, lancement borné et parsing du format grepable Nmap.
 - `server/routers.ts` : procédure publique `scans.run`.
 - `requirements.md` : exigences produit persistantes.

@@ -15,6 +15,18 @@ type AgentResponse = {
   stderr?: string;
 };
 
+export type AgentTool = "nmap" | "masscan";
+
+export type AgentToolExecution = {
+  tool: AgentTool;
+  profile: string;
+  target: string;
+  exitCode: number | null;
+  durationMs: number;
+  stdout: string;
+  stderr: string;
+};
+
 export type AgentScanHost = {
   address: string;
   hostname?: string;
@@ -75,6 +87,24 @@ export async function executeAgentNmap(
   target: string,
   profile: AgentScanResult["profile"],
 ): Promise<AgentScanResult> {
+  const execution = await executeAgentTool("nmap", profile, target);
+
+  return {
+    status: "completed",
+    engine: "nmap",
+    target,
+    profile,
+    durationMs: execution.durationMs,
+    hosts: parseGrepableOutput(execution.stdout),
+    message: "Analyse terminée par l’agent distant.",
+  };
+}
+
+export async function executeAgentTool(
+  tool: AgentTool,
+  profile: string,
+  target: string,
+): Promise<AgentToolExecution> {
   const config = await getStoredAgentConfig();
   if (!config) {
     throw new Error("Configure d’abord l’URL et le token de l’agent dans l’onglet Outils.");
@@ -88,7 +118,7 @@ export async function executeAgentNmap(
         Authorization: `Bearer ${config.token}`,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({ tool: "nmap", profile, target }),
+      body: JSON.stringify({ tool, profile, target }),
     });
   } catch {
     throw new Error("Agent inaccessible. Vérifie que Termux est actif et que l’URL est correcte.");
@@ -100,12 +130,12 @@ export async function executeAgentNmap(
   }
 
   return {
-    status: "completed",
-    engine: "nmap",
+    tool,
+    profile: payload.profile ?? profile,
     target,
-    profile,
+    exitCode: payload.exitCode ?? null,
     durationMs: payload.durationMs ?? 0,
-    hosts: parseGrepableOutput(payload.stdout ?? ""),
-    message: "Analyse terminée par l’agent distant.",
+    stdout: payload.stdout ?? "",
+    stderr: payload.stderr ?? "",
   };
 }

@@ -17,6 +17,7 @@ Fournir une application Android de diagnostic réseau qui aide à lancer des sca
 9. Réserver l’exécution des outils lourds à un agent autorisé et journalisé ; l’APK ne doit pas redistribuer les outils propriétaires ni prétendre embarquer un binaire absent.
 10. Permettre à l’utilisateur de renseigner l’URL et le token d’un agent distant, de vérifier son état et de conserver le token dans le stockage sécurisé natif.
 11. Commencer l’exécution distante par Nmap et Masscan avec des profils fixes, des cibles privées limitées à `/24`, un timeout et une sortie plafonnée.
+12. Permettre de sélectionner un outil directement dans l’interface, d’afficher ses paramètres et prérequis, puis de présenter l’état et le résultat de l’action dans l’application sans dépendre du terminal.
 
 ## Contraintes techniques
 
