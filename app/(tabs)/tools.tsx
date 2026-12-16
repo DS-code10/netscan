@@ -7,6 +7,7 @@ import { ScreenContainer } from "@/components/screen-container";
 import { TOOL_CATALOG, TOOL_CATEGORIES, type SecurityTool, type ToolCategory, type ToolMode } from "@/constants/tool-catalog";
 import { AGENT_TOKEN_KEY, AGENT_URL_KEY } from "@/constants/agent";
 import { executeAgentTool, type AgentToolExecution } from "@/lib/agent-client";
+import { trpc } from "@/lib/trpc";
 
 const COLORS = {
   bg: "#101418",
@@ -50,6 +51,8 @@ export default function ToolsScreen() {
   const [isRunning, setIsRunning] = useState(false);
   const [execution, setExecution] = useState<AgentToolExecution | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const recordScan = trpc.scans.record.useMutation();
+  const history = trpc.scans.history.useQuery();
 
   useEffect(() => {
     Promise.all([SecureStore.getItemAsync(AGENT_URL_KEY), SecureStore.getItemAsync(AGENT_TOKEN_KEY)])
@@ -109,7 +112,20 @@ export default function ToolsScreen() {
     setActionError(null);
     try {
       const profile = selectedTool.id === "nmap" ? nmapProfile : "quick";
-      setExecution(await executeAgentTool(selectedTool.id, profile, toolTarget.trim()));
+      const nextExecution = await executeAgentTool(selectedTool.id, profile, toolTarget.trim());
+      setExecution(nextExecution);
+      recordScan.mutate(
+        {
+          tool: nextExecution.tool,
+          profile: nextExecution.profile,
+          target: nextExecution.target,
+          status: nextExecution.exitCode === 0 ? "completed" : "failed",
+          durationMs: nextExecution.durationMs,
+          message: nextExecution.exitCode === 0 ? "Exécution terminée par l’agent distant." : nextExecution.stderr || "L’outil a retourné une erreur.",
+          outputPreview: nextExecution.stdout.slice(0, 20_000),
+        },
+        { onSuccess: () => void history.refetch() },
+      );
     } catch (error) {
       setActionError(error instanceof Error ? error.message : "Impossible d’exécuter l’action.");
     } finally {
@@ -335,8 +351,30 @@ export default function ToolsScreen() {
                   />
                 </Pressable>
               );
-            })}
+          })}
         </View>
+
+        {history.data && history.data.length > 0 ? (
+          <View style={styles.historyCard}>
+            <View style={styles.historyHeader}>
+              <View style={styles.historyTitleRow}>
+                <MaterialCommunityIcons name="history" size={17} color={COLORS.cyan} />
+                <Text style={styles.historyTitle}>HISTORIQUE RÉCENT</Text>
+              </View>
+              <Text style={styles.historyMeta}>{history.data.length} ENREGISTREMENT{history.data.length > 1 ? "S" : ""}</Text>
+            </View>
+            {history.data.slice(0, 5).map((run) => (
+              <View key={run.id} style={styles.historyRow}>
+                <View style={[styles.historyStatus, run.status === "completed" ? styles.historyStatusOk : styles.historyStatusError]} />
+                <View style={styles.historyCopy}>
+                  <Text style={styles.historyRunTitle}>{run.tool.toUpperCase()} · {run.profile}</Text>
+                  <Text style={styles.historyRunTarget}>{run.target} · {run.hostsFound} hôte(s) · {run.portsFound} port(s)</Text>
+                </View>
+                <Text style={styles.historyDuration}>{run.durationMs} ms</Text>
+              </View>
+            ))}
+          </View>
+        ) : null}
 
         <Text style={styles.footerNote}>AUTHORIZED LABS ONLY / AGENT STATUS: {agentState === "connected" ? "CONNECTED" : "NOT CONNECTED"}</Text>
       </ScrollView>
@@ -436,5 +474,18 @@ const styles = StyleSheet.create({
   toolCategory: { color: COLORS.green, fontSize: 9, fontWeight: "800", letterSpacing: 0.8, marginTop: 4 },
   toolDescription: { color: COLORS.muted, fontSize: 11, lineHeight: 16, marginTop: 5 },
   toolRequirement: { color: "#607069", fontSize: 10, lineHeight: 15, marginTop: 6 },
+  historyCard: { backgroundColor: COLORS.panel, borderWidth: 1, borderColor: COLORS.border, borderRadius: 11, padding: 13, marginTop: 22 },
+  historyHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 10 },
+  historyTitleRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  historyTitle: { color: COLORS.cyan, fontSize: 10, fontWeight: "800", letterSpacing: 1.1 },
+  historyMeta: { color: COLORS.muted, fontSize: 8, letterSpacing: 0.8 },
+  historyRow: { flexDirection: "row", alignItems: "center", gap: 9, borderTopWidth: 1, borderTopColor: COLORS.border, paddingVertical: 10 },
+  historyStatus: { width: 7, height: 7, borderRadius: 7 },
+  historyStatusOk: { backgroundColor: COLORS.green },
+  historyStatusError: { backgroundColor: COLORS.amber },
+  historyCopy: { flex: 1 },
+  historyRunTitle: { color: COLORS.text, fontSize: 10, fontWeight: "800", letterSpacing: 0.7 },
+  historyRunTarget: { color: COLORS.muted, fontSize: 9, marginTop: 3 },
+  historyDuration: { color: COLORS.muted, fontSize: 9 },
   footerNote: { color: "#53605B", fontSize: 8, letterSpacing: 1.1, textAlign: "center", marginTop: 29 },
 });

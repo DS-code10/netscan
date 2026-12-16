@@ -1,6 +1,6 @@
-import { eq } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
-import { InsertUser, users } from "../drizzle/schema";
+import { InsertScanRun, InsertUser, scanRuns, users } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 
 let _db: ReturnType<typeof drizzle> | null = null;
@@ -89,4 +89,22 @@ export async function getUserByOpenId(openId: string) {
   return result.length > 0 ? result[0] : undefined;
 }
 
-// TODO: add feature queries here as your schema grows.
+export async function recordScanRun(run: InsertScanRun): Promise<void> {
+  const db = await getDb();
+  if (!db) {
+    console.warn("[Database] Cannot record scan: database not available");
+    return;
+  }
+
+  await db.insert(scanRuns).values(run);
+}
+
+export async function getRecentScanRuns(limit = 20) {
+  const db = await getDb();
+  if (!db) {
+    console.warn("[Database] Cannot read scan history: database not available");
+    return [];
+  }
+
+  return db.select().from(scanRuns).orderBy(desc(scanRuns.createdAt)).limit(Math.min(Math.max(limit, 1), 100));
+}

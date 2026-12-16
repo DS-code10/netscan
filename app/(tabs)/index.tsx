@@ -12,6 +12,7 @@ import {
 
 import { ScreenContainer } from "@/components/screen-container";
 import { executeAgentNmap, type AgentScanResult } from "@/lib/agent-client";
+import { trpc } from "@/lib/trpc";
 
 const COLORS = {
   bg: "#101418",
@@ -41,6 +42,7 @@ export default function HomeScreen() {
   const [result, setResult] = useState<AgentScanResult | null>(null);
   const [scanError, setScanError] = useState<string | null>(null);
   const [isPending, setIsPending] = useState(false);
+  const recordScan = trpc.scans.record.useMutation();
 
   const selectedProfile = useMemo(
     () => PROFILES.find((item) => item.id === profile) ?? PROFILES[0],
@@ -54,7 +56,18 @@ export default function HomeScreen() {
     setScanError(null);
     setResult(null);
     try {
-      setResult(await executeAgentNmap(target.trim(), profile));
+      const scanResult = await executeAgentNmap(target.trim(), profile);
+      setResult(scanResult);
+      recordScan.mutate({
+        tool: "nmap",
+        profile: scanResult.profile,
+        target: scanResult.target,
+        status: scanResult.status,
+        durationMs: scanResult.durationMs,
+        hostsFound: scanResult.hosts.length,
+        portsFound: scanResult.hosts.reduce((sum, host) => sum + host.ports.length, 0),
+        message: scanResult.message,
+      });
     } catch (error) {
       setScanError(error instanceof Error ? error.message : "Impossible de joindre l’agent.");
     } finally {
