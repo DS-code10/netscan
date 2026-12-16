@@ -23,10 +23,16 @@ L’APK Expo peut fournir l’interface et appeler un moteur distant autorisé. 
 - **Wordmark & Logo** : un viseur radar minimal formé de trois nœuds reliés et d’un point central, sans texte dans l’icône.
 - **Signature Brand Color** : vert signal `#35D07F`.
 
+## Boîte à outils et agents
+
+Les 26 outils sont intégrés au produit sous forme de modules déclaratifs. `LOCAL` désigne un moteur embarqué compatible Android, `AGENT` un binaire installé sur une machine contrôlée, `API` un service nécessitant la clé de l’utilisateur et `LICENCE` une installation propriétaire qui ne peut pas être redistribuée. L’application ne lance pas de commande arbitraire depuis le téléphone : une future connexion agent devra utiliser des profils signés, des limites de cible et une journalisation explicite.
+
 ## Structure
 
 - `app/(tabs)/index.tsx` : écran Scanner et rendu des états.
-- `app/(tabs)/_layout.tsx` : navigation mono-onglet.
+- `app/(tabs)/_layout.tsx` : navigation Scanner / Outils.
+- `app/(tabs)/tools.tsx` : boîte à outils filtrable avec les 26 modules demandés.
+- `constants/tool-catalog.ts` : catalogue des outils, catégories, modes et prérequis.
 - `server/scan.ts` : validation, lancement borné et parsing du format grepable Nmap.
 - `server/routers.ts` : procédure publique `scans.run`.
 - `requirements.md` : exigences produit persistantes.

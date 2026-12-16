@@ -36,6 +36,15 @@ export default function TabLayout() {
           ),
         }}
       />
+      <Tabs.Screen
+        name="tools"
+        options={{
+          title: "Outils",
+          tabBarIcon: ({ color }) => (
+            <MaterialCommunityIcons size={24} name="toolbox-outline" color={String(color ?? "#35D07F")} />
+          ),
+        }}
+      />
     </Tabs>
   );
 }

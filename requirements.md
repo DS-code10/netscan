@@ -13,6 +13,8 @@ Fournir une application Android de diagnostic réseau qui aide à lancer des sca
 5. Afficher les hôtes découverts, leur état, leurs ports ouverts et les services détectés.
 6. Rappeler que l’utilisateur doit disposer d’une autorisation pour scanner la cible.
 7. Ne jamais afficher de résultats inventés : si Nmap est indisponible, le signaler.
+8. Présenter dans une boîte à outils les 26 modules demandés, avec leur catégorie, leur mode d’intégration et leurs prérequis réels.
+9. Réserver l’exécution des outils lourds à un agent autorisé et journalisé ; l’APK ne doit pas redistribuer les outils propriétaires ni prétendre embarquer un binaire absent.
 
 ## Contraintes techniques
 
