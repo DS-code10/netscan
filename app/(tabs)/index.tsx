@@ -11,7 +11,7 @@ import {
 } from "react-native";
 
 import { ScreenContainer } from "@/components/screen-container";
-import { trpc } from "@/lib/trpc";
+import { executeAgentNmap, type AgentScanResult } from "@/lib/agent-client";
 
 const COLORS = {
   bg: "#101418",
@@ -38,18 +38,28 @@ const PROFILES: { id: Profile; label: string; detail: string; icon: string }[] =
 export default function HomeScreen() {
   const [target, setTarget] = useState("192.168.1.1");
   const [profile, setProfile] = useState<Profile>("discovery");
-  const scan = trpc.scans.run.useMutation();
+  const [result, setResult] = useState<AgentScanResult | null>(null);
+  const [scanError, setScanError] = useState<string | null>(null);
+  const [isPending, setIsPending] = useState(false);
 
   const selectedProfile = useMemo(
     () => PROFILES.find((item) => item.id === profile) ?? PROFILES[0],
     [profile],
   );
-  const result = scan.data;
   const totalPorts = result?.hosts.reduce((sum, host) => sum + host.ports.length, 0) ?? 0;
 
-  const startScan = () => {
-    if (!target.trim() || scan.isPending) return;
-    scan.mutate({ target: target.trim(), profile });
+  const startScan = async () => {
+    if (!target.trim() || isPending) return;
+    setIsPending(true);
+    setScanError(null);
+    setResult(null);
+    try {
+      setResult(await executeAgentNmap(target.trim(), profile));
+    } catch (error) {
+      setScanError(error instanceof Error ? error.message : "Impossible de joindre l’agent.");
+    } finally {
+      setIsPending(false);
+    }
   };
 
   return (
@@ -105,7 +115,7 @@ export default function HomeScreen() {
             <Text style={styles.lanText}>LAN</Text>
           </View>
         </View>
-        {scan.error ? <Text style={styles.inlineError}>{scan.error.message}</Text> : null}
+        {scanError ? <Text style={styles.inlineError}>{scanError}</Text> : null}
 
         <View style={[styles.sectionHeader, styles.profileHeader]}>
           <Text style={styles.sectionLabel}>02 / PROFIL</Text>
@@ -157,25 +167,25 @@ export default function HomeScreen() {
 
         <Pressable
           onPress={startScan}
-          disabled={scan.isPending || !target.trim()}
+          disabled={isPending || !target.trim()}
           style={({ pressed }) => [
             styles.scanButton,
-            (scan.isPending || !target.trim()) && styles.scanButtonDisabled,
-            pressed && !scan.isPending && styles.scanButtonPressed,
+            (isPending || !target.trim()) && styles.scanButtonDisabled,
+            pressed && !isPending && styles.scanButtonPressed,
           ]}
           accessibilityRole="button"
           accessibilityLabel={`Lancer le profil ${selectedProfile.label}`}
         >
-          {scan.isPending ? (
+          {isPending ? (
             <ActivityIndicator color={COLORS.bg} size="small" />
           ) : (
             <MaterialCommunityIcons name="play" size={20} color={COLORS.bg} />
           )}
-          <Text style={styles.scanButtonText}>{scan.isPending ? "ANALYSE EN COURS" : "LANCER LE SCAN"}</Text>
-          {!scan.isPending ? <Text style={styles.scanButtonArrow}>↗</Text> : null}
+          <Text style={styles.scanButtonText}>{isPending ? "ANALYSE EN COURS" : "LANCER LE SCAN"}</Text>
+          {!isPending ? <Text style={styles.scanButtonArrow}>↗</Text> : null}
         </Pressable>
 
-        {scan.isPending ? (
+        {isPending ? (
           <View style={styles.progressCard}>
             <View style={styles.progressHeader}>
               <View style={styles.progressTitleRow}>

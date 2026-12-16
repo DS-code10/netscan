@@ -5,6 +5,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, 
 
 import { ScreenContainer } from "@/components/screen-container";
 import { TOOL_CATALOG, TOOL_CATEGORIES, type ToolCategory, type ToolMode } from "@/constants/tool-catalog";
+import { AGENT_TOKEN_KEY, AGENT_URL_KEY } from "@/constants/agent";
 
 const COLORS = {
   bg: "#101418",
@@ -37,8 +38,9 @@ export default function ToolsScreen() {
   const [agentMessage, setAgentMessage] = useState("Aucun agent vérifié");
 
   useEffect(() => {
-    SecureStore.getItemAsync("netscan.agent.token")
-      .then((token) => {
+    Promise.all([SecureStore.getItemAsync(AGENT_URL_KEY), SecureStore.getItemAsync(AGENT_TOKEN_KEY)])
+      .then(([url, token]) => {
+        if (url) setAgentUrl(url);
         if (token) setAgentToken(token);
       })
       .catch(() => undefined);
@@ -56,8 +58,9 @@ export default function ToolsScreen() {
       const payload = (await response.json()) as { ok?: boolean; enabledTools?: string[] };
       if (!response.ok || !payload.ok) throw new Error("Agent inaccessible");
       if (agentToken.trim()) {
-        await SecureStore.setItemAsync("netscan.agent.token", agentToken.trim());
+        await SecureStore.setItemAsync(AGENT_TOKEN_KEY, agentToken.trim());
       }
+      await SecureStore.setItemAsync(AGENT_URL_KEY, baseUrl);
       setAgentState("connected");
       setAgentMessage(`Connecté · ${(payload.enabledTools ?? []).join(" / ") || "aucun moteur déclaré"}`);
     } catch {
