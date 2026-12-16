@@ -27,6 +27,8 @@ L’APK Expo peut fournir l’interface et appeler un moteur distant autorisé. 
 
 Les 26 outils sont intégrés au produit sous forme de modules déclaratifs. `LOCAL` désigne un moteur embarqué compatible Android, `AGENT` un binaire installé sur une machine contrôlée, `API` un service nécessitant la clé de l’utilisateur et `LICENCE` une installation propriétaire qui ne peut pas être redistribuée. L’application ne lance pas de commande arbitraire depuis le téléphone : une future connexion agent devra utiliser des profils signés, des limites de cible et une journalisation explicite.
 
+L’agent distant de `agent/src/index.ts` expose `GET /v1/health` et `POST /v1/execute`. Sa politique actuelle n’active que Nmap et Masscan, accepte uniquement les IPv4 privées/loopback/link-local et refuse les réseaux plus larges que `/24`. Les arguments sont générés côté agent, le shell est désactivé, la sortie est bornée à 1 Mo et les processus sont interrompus après 60 secondes. Le panneau de connexion Android vérifie l’agent et conserve le token dans le stockage sécurisé du téléphone ; le token n’est jamais placé dans le code source.
+
 ## Structure
 
 - `app/(tabs)/index.tsx` : écran Scanner et rendu des états.
