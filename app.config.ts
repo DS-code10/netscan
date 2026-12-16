@@ -22,7 +22,7 @@ const publicRuntime = {
   apiBaseUrl: process.env.EXPO_PUBLIC_API_BASE_URL ?? "",
 };
 
-const config = {
+export default {
   name: "NetScan",
   slug: "netscan",
   version: "1.0.0",
@@ -54,8 +54,5 @@ const config = {
     ["expo-build-properties", { android: { buildArchs: ["armeabi-v7a", "arm64-v8a"], minSdkVersion: 24 } }],
   ],
   experiments: { typedRoutes: true, reactCompiler: true },
-};
-
-const configWithLogo = Object.assign(config, { logoUrl: "./assets/images/icon.png" });
-
-export default configWithLogo as ExpoConfig;
+  logoUrl: "./assets/images/icon.png",
+} as ExpoConfig;
